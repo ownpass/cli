@@ -4,6 +4,15 @@ For developers and administrators: reach your vault from a terminal. It uses the
 extension ([web-core](https://github.com/ownpass/web-core)) and ships as one executable that does not need Node.
 Linux for now; macOS and Windows will follow.
 
+## Install
+
+    curl -fL -o ownpass https://github.com/ownpass/cli/releases/latest/download/ownpass-linux-x64
+    install -m 755 ownpass ~/.local/bin/ownpass
+
+Later, `ownpass self-update` installs a newer release (`--check` only looks). It compares the download with the
+checksum of the release. That catches a damaged download, but not a release that somebody with access to the GitHub
+repository replaced: releases are not signed yet.
+
 ## Use it
 
     ownpass login --server vault.example.com --email you@example.com
@@ -38,6 +47,11 @@ offline copy of the vault.
 Or in Docker, without installing anything:
 
     docker build -t ownpass-cli . && docker run --rm -v "$PWD/dist:/out" ownpass-cli cp dist/ownpass /out/
+
+### Releasing
+
+Change the version in `package.json` (and the lock file: `npm version 1.2.3 --no-git-tag-version` does both), commit,
+then tag and push: `git tag v1.2.3 && git push origin master v1.2.3`. CI builds and publishes the release.
 
 ## Not there yet
 

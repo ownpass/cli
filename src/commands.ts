@@ -1,4 +1,6 @@
+import { realpathSync } from 'node:fs';
 import { hostname } from 'node:os';
+import { isSea } from 'node:sea';
 import { join } from 'node:path';
 import { ask, RemoteError, startAgent } from './agent/client.ts';
 import type { LoginStep, Request, Results } from './agent/protocol.ts';
@@ -7,6 +9,7 @@ import { configDir, statePath } from './paths.ts';
 import { prompt } from './prompt.ts';
 import { serverOrigin } from './server.ts';
 import { FileStorage } from './storage.ts';
+import { install, isNewer, latestVersion } from './update.ts';
 
 const config = () => new FileStorage(join(configDir(), 'config.json'));
 
@@ -157,4 +160,24 @@ export async function get(query: string, options: { field?: string; print?: bool
     }
     copySecret(found.value);
     process.stderr.write(`Copied the ${found.field} of ${printable(found.name)}. The clipboard is cleared in ${CLEAR_SECONDS} seconds.\n`);
+}
+
+export async function selfUpdate(current: string, options: { check?: boolean }): Promise<void> {
+    const latest = await latestVersion();
+    if (!isNewer(latest, current)) {
+        process.stderr.write(`${current} is the newest version.\n`);
+
+        return;
+    }
+    if (options.check) {
+        process.stderr.write(`Version ${latest} is out, this is ${current}. Run: ownpass self-update\n`);
+
+        return;
+    }
+    if (!isSea()) throw new Error('This runs from the source code. Update it with git.');
+    await install(latest, realpathSync(process.execPath));
+    // The background process is still the old program, so it has to go.
+    const running = await ask({ op: 'status' });
+    await ask({ op: 'logout' });
+    process.stderr.write(`Updated from ${current} to ${latest}.${running && running.state !== 'signed-out' ? ' Run: ownpass unlock' : ''}\n`);
 }

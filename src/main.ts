@@ -1,10 +1,11 @@
 import { parseArgs } from 'node:util';
 import { runAgent } from './agent/server.ts';
 import { clearClipboardLater } from './clipboard.ts';
-import { get, list, lock, login, logout, status, unlock } from './commands.ts';
+import { get, list, lock, login, logout, selfUpdate, status, unlock } from './commands.ts';
+import manifest from '../package.json' with { type: 'json' };
 import { closePrompt } from './prompt.ts';
 
-const VERSION = '0.1.0';
+const VERSION = manifest.version;
 
 const USAGE = `OwnPass ${VERSION}
 
@@ -15,6 +16,7 @@ const USAGE = `OwnPass ${VERSION}
   ownpass lock                                     lock the vault
   ownpass logout [--forget]                        end the session; --forget also forgets this device
   ownpass status                                   show the server, account and lock state
+  ownpass self-update [--check]                    install the newest release
 `;
 
 async function main(argv: string[]): Promise<void> {
@@ -28,7 +30,7 @@ async function main(argv: string[]): Promise<void> {
         allowPositionals: true,
         options: {
             server: { type: 'string' }, email: { type: 'string' }, timeout: { type: 'string' },
-            field: { type: 'string', short: 'f' }, print: { type: 'boolean' }, forget: { type: 'boolean' },
+            field: { type: 'string', short: 'f' }, print: { type: 'boolean' }, forget: { type: 'boolean' }, check: { type: 'boolean' },
         },
     });
     const text = positionals.join(' ');
@@ -39,6 +41,7 @@ async function main(argv: string[]): Promise<void> {
         case 'lock': return lock();
         case 'logout': return logout(values);
         case 'status': return status();
+        case 'self-update': return selfUpdate(VERSION, values);
         case 'list': return list(text || undefined);
         case 'get':
             if (!text) throw new Error('Which item? ownpass get NAME');

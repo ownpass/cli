@@ -1,7 +1,7 @@
 {
   "name": "ownpass-cli",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "The OwnPass command line client",
   "license": "SEE LICENSE IN LICENSE.md",
   "type": "module",
