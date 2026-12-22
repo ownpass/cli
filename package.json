@@ -1,7 +1,7 @@
 {
   "name": "ownpass-cli",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "The OwnPass command line client",
   "license": "SEE LICENSE IN LICENSE.md",
   "type": "module",
@@ -11,7 +11,7 @@
     "build": "node build.mjs"
   },
   "dependencies": {
-    "@ownpass/web-core": "git+https://github.com/ownpass/web-core.git#v0.2.0",
+    "@ownpass/web-core": "git+https://github.com/ownpass/web-core.git#v0.4.0",
     "libsodium-wrappers-sumo": "^0.8.4"
   },
   "devDependencies": {

@@ -149,17 +149,23 @@ export async function list(query: string | undefined): Promise<void> {
     for (const row of rows) process.stdout.write(`${row[0].padEnd(name)}  ${row[1].padEnd(type)}  ${row[2]}`.trimEnd() + '\n');
 }
 
-export async function get(query: string, options: { field?: string; print?: boolean }): Promise<void> {
-    const found = await request({ op: 'get', query, field: options.field });
+async function secret(query: string, field: string | undefined): Promise<Results['get']> {
+    const found = await request({ op: 'get', query, field });
     warn(found.warnings);
-    if (options.print) {
-        // Exactly the value: a pipe gets no added newline.
-        process.stdout.write(process.stdout.isTTY ? `${found.value}\n` : found.value);
 
-        return;
-    }
+    return found;
+}
+
+export async function copy(query: string, options: { field?: string }): Promise<void> {
+    const found = await secret(query, options.field);
     copySecret(found.value);
     process.stderr.write(`Copied the ${found.field} of ${printable(found.name)}. The clipboard is cleared in ${CLEAR_SECONDS} seconds.\n`);
+}
+
+export async function get(query: string, options: { field?: string }): Promise<void> {
+    const { value } = await secret(query, options.field);
+    // Exactly the value: a pipe gets no added newline.
+    process.stdout.write(process.stdout.isTTY ? `${value}\n` : value);
 }
 
 export async function selfUpdate(current: string, options: { check?: boolean }): Promise<void> {

@@ -17,9 +17,9 @@ repository replaced: releases are not signed yet.
 
     ownpass login --server vault.example.com --email you@example.com
     ownpass list github
-    ownpass get github                 # the password, on the clipboard for 30 seconds
-    ownpass get github --field otp     # the current one-time code
-    ownpass get github --print         # to standard output, for scripts
+    ownpass copy github                # the password, on the clipboard for 30 seconds
+    ownpass copy github --field otp    # the current one-time code
+    ownpass get github                 # to standard output, for scripts
     ownpass lock
     ownpass unlock --timeout 5
     ownpass logout                     # --forget also forgets this device

@@ -54,7 +54,9 @@ export async function fieldValue(item: Item, types: ItemType[], field: string | 
     if (name === undefined || value === '') {
         throw new Error(`"${item.name}" has no ${field ? `field "${field}"` : 'secret'}. It has: ${present.join(', ') || 'nothing'}.`);
     }
-    if (!fields.find((f) => f.name === name)?.otp) return { field: name, value };
+    // Logins used to hold a one-time code. A saved one still gives the code, not the setup key.
+    const known = fields.find((f) => f.name === name);
+    if (!(known ? known.otp : name === 'otp')) return { field: name, value };
 
     const otp = await totpCode(value, now);
     if (!otp) throw new Error(`The one-time password setup of "${item.name}" is not valid.`);

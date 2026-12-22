@@ -33,7 +33,7 @@ const digest = (value: string): string => createHash('sha256').update(value).dig
 /** Copies, and leaves a small process behind that clears the clipboard later if it still holds this value. */
 export function copySecret(value: string): void {
     const copied = clipboardTool().some((tool) => tool.copy.some((command) => feed(command, value)));
-    if (!copied) throw new Error('No clipboard tool works here (wl-clipboard or xclip). Use --print instead.');
+    if (!copied) throw new Error('No clipboard tool works here (wl-clipboard or xclip). Use ownpass get to print instead.');
 
     const [command, ...args] = selfCommand('__clear-clipboard');
     const child = spawn(command as string, args, { detached: true, stdio: ['pipe', 'ignore', 'ignore'] });

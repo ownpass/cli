@@ -1,7 +1,7 @@
 import { parseArgs } from 'node:util';
 import { runAgent } from './agent/server.ts';
 import { clearClipboardLater } from './clipboard.ts';
-import { get, list, lock, login, logout, selfUpdate, status, unlock } from './commands.ts';
+import { copy, get, list, lock, login, logout, selfUpdate, status, unlock } from './commands.ts';
 import manifest from '../package.json' with { type: 'json' };
 import { closePrompt } from './prompt.ts';
 
@@ -12,7 +12,8 @@ const USAGE = `OwnPass ${VERSION}
   ownpass login [--server URL] [--email ADDRESS]   log in and activate this device
   ownpass unlock [--timeout MINUTES]               unlock the vault (locks after 15 minutes without a command)
   ownpass list [TEXT]                              list items
-  ownpass get NAME [--field FIELD] [--print]       copy a password, or another field, to the clipboard
+  ownpass copy NAME [--field FIELD]                copy a password, or another field, to the clipboard
+  ownpass get NAME [--field FIELD]                 print it to standard output, for scripts
   ownpass lock                                     lock the vault
   ownpass logout [--forget]                        end the session; --forget also forgets this device
   ownpass status                                   show the server, account and lock state
@@ -30,7 +31,7 @@ async function main(argv: string[]): Promise<void> {
         allowPositionals: true,
         options: {
             server: { type: 'string' }, email: { type: 'string' }, timeout: { type: 'string' },
-            field: { type: 'string', short: 'f' }, print: { type: 'boolean' }, forget: { type: 'boolean' }, check: { type: 'boolean' },
+            field: { type: 'string', short: 'f' }, forget: { type: 'boolean' }, check: { type: 'boolean' },
         },
     });
     const text = positionals.join(' ');
@@ -43,10 +44,10 @@ async function main(argv: string[]): Promise<void> {
         case 'status': return status();
         case 'self-update': return selfUpdate(VERSION, values);
         case 'list': return list(text || undefined);
-        case 'get':
-            if (!text) throw new Error('Which item? ownpass get NAME');
+        case 'copy': case 'get':
+            if (!text) throw new Error(`Which item? ownpass ${command} NAME`);
 
-            return get(text, values);
+            return command === 'copy' ? copy(text, values) : get(text, values);
         case '--version': case 'version':
             process.stdout.write(`${VERSION}\n`);
 
