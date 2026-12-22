@@ -42,6 +42,10 @@ jobs:
       - run: npm ci
       - run: npm run build
       - run: cp dist/ownpass dist/ownpass-linux-x64 && cd dist && sha256sum ownpass-linux-x64 > SHA256SUMS
-      - run: gh release create "$GITHUB_REF_NAME" dist/ownpass-linux-x64 dist/SHA256SUMS --verify-tag --generate-notes
+      - name: Take the release notes from the changelog
+        run: |
+          awk -v version="[${GITHUB_REF_NAME#v}]" '/^## / { on = ($2 == version); next } /^\[[^]]*\]: / { on = 0 } on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          grep -q . "$RUNNER_TEMP/notes.md"
+      - run: gh release create "$GITHUB_REF_NAME" dist/ownpass-linux-x64 dist/SHA256SUMS --verify-tag --notes-file "$RUNNER_TEMP/notes.md"
         env:
           GH_TOKEN: ${{ github.token }}
