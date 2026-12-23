@@ -6,6 +6,8 @@ All notable changes to the OwnPass command line client are listed here. The form
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-23
+
 ### Added
 
 - `ssh list` shows the SSH keys in the vault and which of them the ssh-agent holds.
@@ -21,9 +23,6 @@ All notable changes to the OwnPass command line client are listed here. The form
 
 - A login starts with the website, then the username and the password, and has no one-time code field.
 - A one-time code saved in a login before can still be read with `--field otp`.
-
-### Changed
-
 - **Breaking:** `copy` puts a password or other field on the clipboard, which `get` did before.
 - **Breaking:** `get` prints the value to standard output. The `--print` option is gone.
 
@@ -37,6 +36,7 @@ All notable changes to the OwnPass command line client are listed here. The form
 - `self-update` installs the newest release.
 - A standalone executable for Linux that does not need Node.
 
-[Unreleased]: https://github.com/ownpass/cli/compare/v0.3.0...HEAD
+[Unreleased]: https://github.com/ownpass/cli/compare/v0.4.0...HEAD
+[0.4.0]: https://github.com/ownpass/cli/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ownpass/cli/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ownpass/cli/releases/tag/v0.2.0
