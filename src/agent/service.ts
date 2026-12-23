@@ -5,6 +5,7 @@ import type { Account } from '@ownpass/web-core/api/types';
 import { LocalPinStore, Pins } from '@ownpass/web-core/vault/pins';
 import { LocalSeenStore, Vault } from '@ownpass/web-core/vault/vault';
 import { fieldValue, findOne, search } from '../find.ts';
+import { publicKeyOf } from '../ssh/key.ts';
 import { PROTOCOL, type LoginStep, type Request, type Results, type Status } from './protocol.ts';
 
 export const CLIENT = 'cli';
@@ -21,6 +22,8 @@ export interface ServiceOptions {
     fetcher?: typeof fetch;
     now?: () => number;
 }
+
+const sshItems = (vault: Vault) => [...vault.items.values()].filter((item) => item.type === 'ssh');
 
 /** What the agent does, apart from the socket. It is the only place where the vault key lives. */
 export class AgentService {
@@ -91,6 +94,40 @@ export class AgentService {
                 const item = findOne(vault.items.values(), vault.types, request.query);
 
                 return { name: item.name, ...await fieldValue(item, vault.types, request.field, this.now()), warnings };
+            }
+            case 'sshKeys': {
+                const { vault, warnings } = await this.synced();
+                const items = sshItems(vault);
+                const keys = search(items, vault.types, request.query).map(({ id, name }) => {
+                    const fields = vault.items.get(id)?.fields ?? {};
+
+                    return { name, host: fields.host ?? '', publicKey: publicKeyOf(fields) };
+                });
+
+                return { keys, warnings };
+            }
+            case 'sshKey': {
+                const { vault, warnings } = await this.synced();
+                const item = findOne(sshItems(vault), vault.types, request.query);
+                if (!item.fields.private) throw new AgentError('usage', `"${item.name}" has no private key.`);
+
+                return {
+                    name: item.name, privateKey: item.fields.private, passphrase: item.fields.passphrase ?? '',
+                    publicKey: publicKeyOf(item.fields), warnings,
+                };
+            }
+            case 'createSshKey': {
+                const { vault, warnings } = await this.synced();
+                const wanted = request.name.toLowerCase();
+                if (sshItems(vault).some((item) => item.name.toLowerCase() === wanted)) {
+                    throw new AgentError('usage', `There is already an SSH key called "${request.name}".`);
+                }
+                await vault.create('ssh', request.name, {
+                    private: request.privateKey, public: request.publicKey,
+                    ...(request.passphrase ? { passphrase: request.passphrase } : {}), ...(request.host ? { host: request.host } : {}),
+                });
+
+                return { warnings };
             }
         }
     }

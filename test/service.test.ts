@@ -11,13 +11,23 @@ const PASSWORD = 'correct horse battery staple';
 let fake: FakeServer;
 let service: AgentService;
 let time: number;
+let records: unknown[];
 
-/** The fake knows the login. The vault it leads to is empty here. */
+/** The fake knows the login. The vault it leads to starts empty. */
 const fetcher: typeof fetch = async (url, init) => {
     const path = new URL(String(url)).pathname;
     const json = (body: unknown) => new Response(JSON.stringify(body), { status: 200 });
     if (path === '/v1/item-types') return json([]);
-    if (path === '/v1/records') return json({ records: [], cursor: '1', hasMore: false });
+    if (path === '/v1/records' && init?.method === 'POST') {
+        const body = JSON.parse(String(init.body)) as { id: string; key: string; data: string };
+        const now = '2026-01-01T00:00:00Z';
+        const ownerId = String(fake.accounts.get(EMAIL)?.body.accountId);
+        const record = { ...body, ownerId, revision: 1, access: 'owner', keyType: 'vault', createdAt: now, updatedAt: now, deletedAt: null };
+        records.push(record);
+
+        return json(record);
+    }
+    if (path === '/v1/records') return json({ records, cursor: '1', hasMore: false });
     if (path === '/v1/account/keys') {
         const { accountId, kdf, protectedVaultKey, publicKey, encryptedPrivateKey } = fake.accounts.get(EMAIL)?.body ?? {};
 
@@ -45,6 +55,7 @@ beforeEach(async () => {
         removeItem: (key: string) => { values.delete(key); },
     };
     time = 0;
+    records = [];
     service = new AgentService({ storage: () => storage, fetcher, now: () => time });
 });
 
@@ -118,5 +129,45 @@ describe('AgentService', () => {
         await service.handle({ op: 'logout' });
 
         expect((await service.handle({ op: 'status' })).state).toBe('signed-out');
+    });
+});
+
+const newKey = { op: 'createSshKey', name: 'Deploy', privateKey: 'PRIVATE', publicKey: 'ssh-ed25519 AAAA deploy', passphrase: '', host: 'web01' } as const;
+
+describe('AgentService SSH keys', () => {
+    it('saves a new key and gives it back by name', async () => {
+        // Arrange
+        await logIn();
+        await service.handle(newKey);
+
+        // Act
+        const key = await service.handle({ op: 'sshKey', query: 'deploy' });
+
+        // Assert
+        expect(key).toMatchObject({ name: 'Deploy', privateKey: 'PRIVATE', passphrase: '', publicKey: 'ssh-ed25519 AAAA' });
+    });
+
+    it('lists keys without their private half', async () => {
+        // Arrange
+        await logIn();
+        await service.handle(newKey);
+
+        // Act
+        const { keys } = await service.handle({ op: 'sshKeys' });
+
+        // Assert
+        expect(keys).toEqual([{ name: 'Deploy', host: 'web01', publicKey: 'ssh-ed25519 AAAA' }]);
+    });
+
+    it('refuses a second key with the same name', async () => {
+        // Arrange
+        await logIn();
+        await service.handle(newKey);
+
+        // Act
+        const act = service.handle({ ...newKey, name: 'deploy' });
+
+        // Assert
+        await expect(act).rejects.toThrow('already an SSH key');
     });
 });

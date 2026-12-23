@@ -16,14 +16,14 @@ const config = () => new FileStorage(join(configDir(), 'config.json'));
 /** Names come from shared records too: none of them may send control codes to the terminal. */
 export const printable = (text: string): string => text.replace(/[\p{Cc}\p{Cf}]/gu, '');
 
-async function request<R extends Request>(body: R): Promise<Results[R['op']]> {
+export async function request<R extends Request>(body: R): Promise<Results[R['op']]> {
     const result = await ask(body);
     if (result === undefined) throw new RemoteError('signed_out', 'The vault is locked. Run: ownpass unlock');
 
     return result;
 }
 
-const warn = (warnings: string[]): void => {
+export const warn = (warnings: string[]): void => {
     for (const warning of warnings) process.stderr.write(`Warning: ${printable(warning)}\n`);
 };
 

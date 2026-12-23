@@ -6,6 +6,15 @@ All notable changes to the OwnPass command line client are listed here. The form
 
 ## [Unreleased]
 
+### Added
+
+- `ssh list` shows the SSH keys in the vault and which of them the ssh-agent holds.
+- `ssh add` puts a key in the running ssh-agent, for 60 minutes unless `--lifetime` says otherwise, and with `-c` to
+  confirm every use.
+- `ssh remove` takes a key out of the ssh-agent.
+- `ssh generate` makes a key with the options and questions of `ssh-keygen` (`-t`, `-b`, `-C`, `-N`, `-f`), saves it
+  and its passphrase in the vault and prints the public key. Files are written only with `-f`.
+
 ## [0.3.0] - 2026-12-23
 
 ### Changed

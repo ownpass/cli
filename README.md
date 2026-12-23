@@ -20,6 +20,7 @@ repository replaced: releases are not signed yet.
     ownpass copy github                # the password, on the clipboard for 30 seconds
     ownpass copy github --field otp    # the current one-time code
     ownpass get github                 # to standard output, for scripts
+    ownpass ssh add deploy             # the key, in your ssh-agent for an hour
     ownpass lock
     ownpass unlock --timeout 5
     ownpass logout                     # --forget also forgets this device
@@ -28,6 +29,28 @@ repository replaced: releases are not signed yet.
 without a terminal they are answered by lines of standard input.
 
 The server has to know the client `cli` (server releases after 0.1.1). Copying needs `wl-clipboard` or `xclip`.
+
+## SSH keys
+
+These work on the vault's items of the type "SSH key", and need OpenSSH (`ssh-add`, `ssh-keygen`).
+
+    ownpass ssh generate deploy --host web01     # make a key, save it, print the public key
+    ownpass ssh list                             # keys with fingerprints, and which are loaded
+    ownpass ssh add deploy                       # into the running ssh-agent for 60 minutes
+    ownpass ssh add deploy --lifetime 0 -c       # no time limit, but the agent asks before every use
+    ownpass ssh remove deploy
+
+`add` passes the private key to your `ssh-agent` through a pipe; it is not written to disk. A passphrase stored with the
+key is used, and otherwise asked for. Once a key is in the `ssh-agent` it is that agent's: `ownpass lock` and `logout` do
+not remove it, the lifetime or `ssh remove` does. Some agents (such as the one of GNOME Keyring) may not honour a
+lifetime or `-c`.
+
+`generate` behaves like `ssh-keygen`: `-t`, `-b`, `-C` and `-N` mean the same, it asks twice for a passphrase (empty for
+none) and shows the fingerprint and randomart. The key and its passphrase are saved in the vault instead of `~/.ssh`;
+name a file with `-f` to get the key and `.pub` files too. In between, `ssh-keygen` writes to a private folder in
+`$XDG_RUNTIME_DIR`, which is removed right after.
+
+    ownpass ssh generate laptop -t rsa -b 4096 -C ann@laptop -f ~/.ssh/id_rsa
 
 ## How the vault is kept
 
@@ -52,10 +75,6 @@ Or in Docker, without installing anything:
 
 Change the version in `package.json` (and the lock file: `npm version 1.2.3 --no-git-tag-version` does both), commit,
 then tag and push: `git tag v1.2.3 && git push origin master v1.2.3`. CI builds and publishes the release.
-
-## Not there yet
-
-`ssh add` (load a stored key into ssh-agent) and `ssh generate`.
 
 ## Licence
 

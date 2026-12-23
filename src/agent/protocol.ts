@@ -1,7 +1,7 @@
 import type { Entry } from '../find.ts';
 
 /** Raised by one, when a newer CLI may not understand an older agent that is still running. */
-export const PROTOCOL = 1;
+export const PROTOCOL = 2;
 
 export type Request =
     | { op: 'status' }
@@ -15,7 +15,10 @@ export type Request =
     | { op: 'lock' }
     | { op: 'logout' }
     | { op: 'list'; query?: string }
-    | { op: 'get'; query: string; field?: string };
+    | { op: 'get'; query: string; field?: string }
+    | { op: 'sshKeys'; query?: string }
+    | { op: 'sshKey'; query: string }
+    | { op: 'createSshKey'; name: string; privateKey: string; publicKey: string; passphrase: string; host: string };
 
 export interface Status {
     protocol: number;
@@ -45,6 +48,15 @@ export interface Results {
     logout: null;
     list: { entries: Entry[]; warnings: string[] };
     get: { name: string; field: string; value: string; warnings: string[] };
+    sshKeys: { keys: SshEntry[]; warnings: string[] };
+    sshKey: { name: string; privateKey: string; passphrase: string; publicKey: string | null; warnings: string[] };
+    createSshKey: { warnings: string[] };
+}
+
+export interface SshEntry {
+    name: string;
+    host: string;
+    publicKey: string | null;
 }
 
 export type Response =
