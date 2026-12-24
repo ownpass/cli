@@ -6,6 +6,13 @@ All notable changes to the OwnPass command line client are listed here. The form
 
 ## [Unreleased]
 
+### Added
+
+- `export` writes the vault to a JSON file, the same as the web app makes.
+- `import` adds the items of an OwnPass, LastPass or Proton Pass export.
+- `ssh import` saves existing key files in the vault: the files you name, or each key in `~/.ssh` that you confirm.
+- The help text lists `version` and `help`.
+
 ## [0.4.0] - 2026-12-23
 
 ### Added

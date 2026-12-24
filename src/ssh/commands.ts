@@ -1,21 +1,12 @@
-import { existsSync } from 'node:fs';
-import { hostname, userInfo } from 'node:os';
-import { PROTOCOL } from '../agent/protocol.ts';
-import { ask } from '../agent/client.ts';
-import { printable, request, warn } from '../commands.ts';
+import { existsSync, readdirSync, readFileSync, statSync } from 'node:fs';
+import { homedir, hostname, userInfo } from 'node:os';
+import { basename, join } from 'node:path';
+import { needCurrentAgent, printable, request, warn } from '../commands.ts';
 import { prompt } from '../prompt.ts';
-import { fingerprint, inspectKey } from './key.ts';
-import { addToAgent, generateKey, loadedFingerprints, removeFromAgent, writeKeyFiles } from './tools.ts';
+import { fingerprint, inspectKey, normalizeKey } from './key.ts';
+import { addToAgent, generateKey, loadedFingerprints, readPublicKey, removeFromAgent, writeKeyFiles } from './tools.ts';
 
 export const DEFAULT_LIFETIME = 60;
-
-/** An agent left over from before an update does not know the SSH requests, and would seem to be locked. */
-async function needCurrentAgent(): Promise<void> {
-    const running = await ask({ op: 'status' });
-    if (running && running.protocol < PROTOCOL) {
-        throw new Error('The background process is from an older version. Run: ownpass logout, then ownpass unlock');
-    }
-}
 
 async function key(query: string) {
     await needCurrentAgent();
@@ -102,4 +93,110 @@ export async function sshGenerate(name: string, options: GenerateFlags): Promise
     }
     process.stderr.write(`${pair.summary}Saved ${printable(name)} in your vault${passphrase ? ', with its passphrase' : ''}. Its public key:\n`);
     process.stdout.write(`${pair.publicKey}\n`);
+}
+
+export interface ImportFlags {
+    name?: string;
+    host?: string;
+    passphrase?: string;
+}
+
+const PRIVATE_KEY = /^-----BEGIN (?:[A-Z0-9]+ )*PRIVATE KEY-----/m;
+
+/** The text of a private key file, or null for any other file. */
+function privateKeyIn(file: string): string | null {
+    const stats = statSync(file);
+    // No key is this big, and a socket or a folder cannot be read.
+    if (!stats.isFile() || stats.size > 64 * 1024) return null;
+    const text = readFileSync(file, 'utf8');
+
+    return PRIVATE_KEY.test(text) ? normalizeKey(text) : null;
+}
+
+/** The private keys in ~/.ssh, whatever they are called. */
+function localKeys(): string[] {
+    const dir = join(homedir(), '.ssh');
+    if (!existsSync(dir)) return [];
+
+    return readdirSync(dir).sort().map((entry) => join(dir, entry)).filter((file) => {
+        try {
+            return privateKeyIn(file) !== null;
+        } catch {
+            // A link to nothing, or a file of another user.
+            return false;
+        }
+    });
+}
+
+/** The first two words of a public key: what it is without its comment. */
+const bare = (publicKey: string): string => publicKey.split(' ').slice(0, 2).join(' ');
+
+/** The line of the .pub file, when it belongs to this key: it has the comment. */
+function withComment(file: string, publicKey: string): string {
+    const path = `${file}.pub`;
+    const line = existsSync(path) ? readFileSync(path, 'utf8').trim() : '';
+    if (!publicKey) return line;
+
+    return bare(line) === bare(publicKey) ? line : publicKey;
+}
+
+/** The passphrase to save with an encrypted key, and the public key it opens. An empty one saves none. */
+async function unlockKey(file: string, privateKey: string, given: string | undefined): Promise<{ passphrase: string; publicKey: string }> {
+    const { encrypted, publicKey } = inspectKey(privateKey);
+    if (!encrypted) return { passphrase: '', publicKey: publicKey ?? readPublicKey(privateKey, '') ?? '' };
+    for (let tries = 0; tries < 3; tries++) {
+        const passphrase = given ?? await prompt(`Passphrase of ${file} (empty: do not save it): `, true);
+        if (passphrase === '') break;
+        const opened = readPublicKey(privateKey, passphrase);
+        if (opened !== null) return { passphrase, publicKey: opened };
+        if (given !== undefined) throw new Error(`That is not the passphrase of ${file}.`);
+        process.stderr.write('That passphrase is not right.\n');
+    }
+
+    return { passphrase: '', publicKey: publicKey ?? '' };
+}
+
+/**
+ * Saves key files in the vault. Without a file it offers every private key in ~/.ssh, one at a time. The files stay
+ * where they are.
+ */
+export async function sshImport(files: string[], options: ImportFlags): Promise<void> {
+    if (files.length !== 1 && (options.name !== undefined || options.host !== undefined || options.passphrase !== undefined)) {
+        throw new Error('--name, --host and -N go with one file.');
+    }
+    await needCurrentAgent();
+    // Asked first, so that a locked vault is told before any question.
+    const { keys, warnings } = await request({ op: 'sshKeys' });
+    warn(warnings);
+    const names = new Set(keys.map((k) => k.name.toLowerCase()));
+    const saved = new Map(keys.flatMap((k) => (k.publicKey ? [[bare(k.publicKey), k.name] as const] : [])));
+    const offered = files.length === 0;
+    const found = offered ? localKeys() : files;
+    if (found.length === 0) throw new Error('There are no private keys in ~/.ssh. Name a file: ownpass ssh import FILE');
+
+    for (const file of found) {
+        const privateKey = privateKeyIn(file);
+        if (privateKey === null) throw new Error(`${file} is not a private key.`);
+        const name = options.name ?? basename(file);
+        // Checked before any question, where the file says enough.
+        const known = inspectKey(privateKey).publicKey ?? withComment(file, '');
+        const twin = saved.get(bare(known));
+        if (twin !== undefined) {
+            process.stderr.write(`Skipped ${file}: this key is already in your vault as ${printable(twin)}.\n`);
+            continue;
+        }
+        if (names.has(name.toLowerCase())) {
+            process.stderr.write(`Skipped ${file}: there is already an SSH key called "${printable(name)}". Use --name.\n`);
+            continue;
+        }
+        if (offered && (await prompt(`Save ${file} as "${printable(name)}"? (y/N) `)).trim().toLowerCase() !== 'y') continue;
+
+        const { passphrase, publicKey } = await unlockKey(file, privateKey, options.passphrase);
+        const line = withComment(file, publicKey);
+        const created = await request({ op: 'createSshKey', name, privateKey, publicKey: line, passphrase, host: options.host ?? '' });
+        warn(created.warnings);
+        names.add(name.toLowerCase());
+        if (line) saved.set(bare(line), name);
+        process.stderr.write(`Saved ${printable(name)} in your vault${passphrase ? ', with its passphrase' : ''}.\n`);
+    }
 }

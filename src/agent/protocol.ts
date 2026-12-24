@@ -1,7 +1,9 @@
+import type { VaultExport } from '@ownpass/web-core/vault/export';
+import type { ImportFile } from '@ownpass/web-core/vault/import/types';
 import type { Entry } from '../find.ts';
 
 /** Raised by one, when a newer CLI may not understand an older agent that is still running. */
-export const PROTOCOL = 2;
+export const PROTOCOL = 3;
 
 export type Request =
     | { op: 'status' }
@@ -16,6 +18,9 @@ export type Request =
     | { op: 'logout' }
     | { op: 'list'; query?: string }
     | { op: 'get'; query: string; field?: string }
+    | { op: 'export'; password: string }
+    | { op: 'importPlan'; path: string }
+    | { op: 'importNext' }
     | { op: 'sshKeys'; query?: string }
     | { op: 'sshKey'; query: string }
     | { op: 'createSshKey'; name: string; privateKey: string; publicKey: string; passphrase: string; host: string };
@@ -48,9 +53,23 @@ export interface Results {
     logout: null;
     list: { entries: Entry[]; warnings: string[] };
     get: { name: string; field: string; value: string; warnings: string[] };
+    export: { file: VaultExport; complete: boolean; warnings: string[] };
+    importPlan: ImportSummary;
+    importNext: { added: number; failed: { name: string; message: string }[]; remaining: number; stopped: boolean };
     sshKeys: { keys: SshEntry[]; warnings: string[] };
     sshKey: { name: string; privateKey: string; passphrase: string; publicKey: string | null; warnings: string[] };
     createSshKey: { warnings: string[] };
+}
+
+/** What an import is about to do, without the items: those wait in the agent. */
+export interface ImportSummary {
+    source: ImportFile['source'];
+    add: number;
+    duplicates: number;
+    tooLarge: string[];
+    /** What the file holds that will not come across. */
+    fileWarnings: string[];
+    warnings: string[];
 }
 
 export interface SshEntry {

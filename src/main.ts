@@ -4,7 +4,8 @@ import { clearClipboardLater } from './clipboard.ts';
 import { copy, get, list, lock, login, logout, selfUpdate, status, unlock } from './commands.ts';
 import manifest from '../package.json' with { type: 'json' };
 import { closePrompt } from './prompt.ts';
-import { sshAdd, sshGenerate, sshList, sshRemove } from './ssh/commands.ts';
+import { exportVault, importVault } from './transfer.ts';
+import { sshAdd, sshGenerate, sshImport, sshList, sshRemove } from './ssh/commands.ts';
 
 const VERSION = manifest.version;
 
@@ -15,6 +16,8 @@ const USAGE = `OwnPass ${VERSION}
   ownpass list [TEXT]                              list items
   ownpass copy NAME [--field FIELD]                copy a password, or another field, to the clipboard
   ownpass get NAME [--field FIELD]                 print it to standard output, for scripts
+  ownpass export [FILE]                            write the vault to a file, readable by you only (-: standard output)
+  ownpass import FILE [--yes]                      add the items of an OwnPass, LastPass or Proton Pass export
   ownpass ssh list [TEXT]                          list SSH keys, and which are in the ssh-agent
   ownpass ssh add NAME [--lifetime MINUTES] [-c]   put a key in the ssh-agent, for 60 minutes (0: no limit);
                                                    -c makes the agent ask before every use
@@ -22,10 +25,15 @@ const USAGE = `OwnPass ${VERSION}
   ownpass ssh generate NAME [-t ed25519|ecdsa|rsa] [-b BITS] [-C COMMENT] [-N PASSPHRASE] [-f FILE] [--host TEXT]
                                                    make a key as ssh-keygen does, and save it in the vault;
                                                    -f writes it to files too
+  ownpass ssh import [FILE...] [--name NAME] [--host TEXT] [-N PASSPHRASE]
+                                                   save key files in the vault; without a file, every key in
+                                                   ~/.ssh is offered
   ownpass lock                                     lock the vault
   ownpass logout [--forget]                        end the session; --forget also forgets this device
   ownpass status                                   show the server, account and lock state
   ownpass self-update [--check]                    install the newest release
+  ownpass version                                  print the version
+  ownpass help                                     show this text
 `;
 
 async function main(argv: string[]): Promise<void> {
@@ -37,12 +45,14 @@ async function main(argv: string[]): Promise<void> {
     // Its own options: -t and -f mean what they mean to ssh-keygen.
     if (command === 'ssh' && rest[0] === 'generate') return generate(rest.slice(1));
 
+    if (command === 'ssh' && rest[0] === 'import') return importKeys(rest.slice(1));
+
     const { values, positionals } = parseArgs({
         args: rest,
         allowPositionals: true,
         options: {
             server: { type: 'string' }, email: { type: 'string' }, timeout: { type: 'string' },
-            field: { type: 'string', short: 'f' }, forget: { type: 'boolean' }, check: { type: 'boolean' },
+            field: { type: 'string', short: 'f' }, forget: { type: 'boolean' }, check: { type: 'boolean' }, yes: { type: 'boolean', short: 'y' },
             lifetime: { type: 'string', short: 't' }, confirm: { type: 'boolean', short: 'c' },
         },
     });
@@ -60,6 +70,11 @@ async function main(argv: string[]): Promise<void> {
             if (!text) throw new Error(`Which item? ownpass ${command} NAME`);
 
             return command === 'copy' ? copy(text, values) : get(text, values);
+        case 'export': return exportVault(text || undefined);
+        case 'import':
+            if (!text) throw new Error('Which file? ownpass import FILE');
+
+            return importVault(text, values);
         case 'ssh': return ssh(positionals, values);
         case '--version': case 'version':
             process.stdout.write(`${VERSION}\n`);
@@ -89,12 +104,22 @@ async function generate(args: string[]): Promise<void> {
     return sshGenerate(name, values);
 }
 
+async function importKeys(args: string[]): Promise<void> {
+    const { values, positionals } = parseArgs({
+        args,
+        allowPositionals: true,
+        options: { name: { type: 'string' }, host: { type: 'string' }, passphrase: { type: 'string', short: 'N' } },
+    });
+
+    return sshImport(positionals, values);
+}
+
 async function ssh(positionals: string[], options: Parameters<typeof sshAdd>[1]): Promise<void> {
     const [command, ...words] = positionals;
     const name = words.join(' ');
     if (command === 'list') return sshList(name || undefined);
     if (command !== 'add' && command !== 'remove') {
-        throw new Error('Use ownpass ssh list, add, remove or generate. See: ownpass help');
+        throw new Error('Use ownpass ssh list, add, remove, generate or import. See: ownpass help');
     }
     if (!name) throw new Error(`Which key? ownpass ssh ${command} NAME`);
 

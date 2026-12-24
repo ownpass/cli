@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { PROTOCOL } from '../src/agent/protocol.ts';
 import { ask } from '../src/agent/client.ts';
 import { prompt } from '../src/prompt.ts';
 import { sshGenerate } from '../src/ssh/commands.ts';
@@ -11,7 +12,7 @@ vi.mock('../src/ssh/tools.ts', () => ({ generateKey: vi.fn(), writeKeyFiles: vi.
 const pair = { privateKey: 'PRIVATE', publicKey: 'ssh-ed25519 AAAA', summary: '' };
 
 function arrange(): void {
-    vi.mocked(ask).mockImplementation(async (body) => (body.op === 'sshKeys' ? { keys: [], warnings: [] } : { protocol: 2, warnings: [] }) as never);
+    vi.mocked(ask).mockImplementation(async (body) => (body.op === 'sshKeys' ? { keys: [], warnings: [] } : { protocol: PROTOCOL, warnings: [] }) as never);
     vi.mocked(generateKey).mockReturnValue(pair);
     vi.spyOn(process.stdout, 'write').mockReturnValue(true);
     vi.spyOn(process.stderr, 'write').mockReturnValue(true);

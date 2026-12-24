@@ -110,6 +110,25 @@ export function generateKey({ type, bits, comment, passphrase }: GenerateOptions
     });
 }
 
+/**
+ * The public key that belongs to a private key, as ssh-keygen reads it. Null when it cannot: the passphrase is wrong or
+ * missing, or the text is no key.
+ */
+export function readPublicKey(privateKey: string, passphrase: string): string | null {
+    return withTemporaryDir((dir) => {
+        const file = join(dir, 'key');
+        const askpass = join(dir, 'askpass');
+        writeFileSync(file, normalizeKey(privateKey), { mode: 0o600 });
+        writeFileSync(askpass, ASKPASS, { mode: 0o700 });
+        const { status, stdout } = run('ssh-keygen', ['-y', '-f', file], {
+            stdio: ['ignore', 'pipe', 'ignore'],
+            env: { ...process.env, SSH_ASKPASS: askpass, SSH_ASKPASS_REQUIRE: 'force', OWNPASS_PASSPHRASE: passphrase },
+        });
+
+        return status === 0 ? stdout.trim() : null;
+    });
+}
+
 /** The two files ssh-keygen would have written. */
 export function writeKeyFiles(file: string, pair: KeyPair): void {
     // Removed first: writing over a file keeps its old permissions.

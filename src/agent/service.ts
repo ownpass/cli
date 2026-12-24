@@ -1,7 +1,12 @@
+import { readFile, stat } from 'node:fs/promises';
 import { ApiClient, ApiError } from '@ownpass/web-core/api/client';
 import { LocalDeviceStore, LoginFlow, type Step, type Unlocked } from '@ownpass/web-core/auth/login';
 import { unlockVault } from '@ownpass/web-core/auth/unlock';
 import type { Account } from '@ownpass/web-core/api/types';
+import { buildExport } from '@ownpass/web-core/vault/export';
+import { MAX_FILE_BYTES, readImportFile } from '@ownpass/web-core/vault/import/read';
+import { planImport, runImport } from '@ownpass/web-core/vault/import/run';
+import type { ImportItem } from '@ownpass/web-core/vault/import/types';
 import { LocalPinStore, Pins } from '@ownpass/web-core/vault/pins';
 import { LocalSeenStore, Vault } from '@ownpass/web-core/vault/vault';
 import { fieldValue, findOne, search } from '../find.ts';
@@ -10,6 +15,8 @@ import { PROTOCOL, type LoginStep, type Request, type Results, type Status } fro
 
 export const CLIENT = 'cli';
 export const MAX_MINUTES = 15;
+/** Items written per request, so that a long import shows progress and does not run into the timeout. */
+export const IMPORT_BATCH = 20;
 
 export class AgentError extends Error {
     constructor(readonly code: string, message: string) {
@@ -34,6 +41,8 @@ export class AgentService {
     private server: string | null = null;
     private minutes = MAX_MINUTES;
     private usedAt = 0;
+    /** Items of a planned import that are not written yet. */
+    private importing: ImportItem[] = [];
     private readonly now: () => number;
 
     constructor(private readonly options: ServiceOptions) {
@@ -95,6 +104,12 @@ export class AgentService {
 
                 return { name: item.name, ...await fieldValue(item, vault.types, request.field, this.now()), warnings };
             }
+            case 'export':
+                return this.export(request.password);
+            case 'importPlan':
+                return this.importPlan(request.path);
+            case 'importNext':
+                return this.importNext();
             case 'sshKeys': {
                 const { vault, warnings } = await this.synced();
                 const items = sshItems(vault);
@@ -175,6 +190,51 @@ export class AgentService {
         }
     }
 
+    /** The file shows every secret, so an unlocked vault alone is not enough to make it. */
+    private async export(password: string): Promise<Results['export']> {
+        const { vault, warnings } = await this.synced();
+        const proven = await unlockVault(this.api as ApiClient, this.account as Account, password);
+        proven.vaultKey.fill(0);
+        proven.secretKey.fill(0);
+
+        return { ...buildExport(vault, new Date(this.now())), warnings };
+    }
+
+    private async importPlan(path: string): Promise<Results['importPlan']> {
+        this.importing = [];
+        const { vault, warnings } = await this.synced();
+        const info = await stat(path).catch(() => { throw new AgentError('usage', `Cannot read ${path}. Is the name right?`); });
+        if (!info.isFile()) throw new AgentError('usage', `${path} is not a file.`);
+        if (info.size > MAX_FILE_BYTES) throw new AgentError('usage', 'This file is too large to be an export.');
+        const file = await readImportFile(await readFile(path));
+        const plan = planImport(file.items, vault.items.values());
+        this.importing = plan.add;
+
+        return {
+            source: file.source, add: plan.add.length, duplicates: plan.duplicates, tooLarge: plan.tooLarge,
+            fileWarnings: file.warnings, warnings,
+        };
+    }
+
+    private async importNext(): Promise<Results['importNext']> {
+        const { vault } = this;
+        if (!vault) throw new AgentError('locked', 'The vault locked during the import. Run: ownpass unlock, then import again.');
+        this.usedAt = this.now();
+        const batch = this.importing.splice(0, IMPORT_BATCH);
+        const result = await runImport(vault, batch, { unlocked: () => this.vault === vault });
+        const remaining = result.remaining + this.importing.length;
+        // Stopped early: the server is gone or the vault locked. Running the import again picks up the rest.
+        const stopped = result.remaining > 0;
+        if (stopped) this.importing = [];
+
+        return {
+            added: result.added,
+            failed: result.failed.map(({ name, error }) => ({ name, message: error instanceof Error ? error.message : String(error) })),
+            remaining,
+            stopped,
+        };
+    }
+
     private async open(unlocked: Unlocked): Promise<void> {
         const storage = this.options.storage(this.server as string);
         const id = unlocked.account.id;
@@ -204,6 +264,7 @@ export class AgentService {
     private lock(): void {
         this.vault?.lock();
         this.vault = null;
+        this.importing = [];
     }
 
     private async logout(): Promise<void> {

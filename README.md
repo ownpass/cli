@@ -30,6 +30,22 @@ without a terminal they are answered by lines of standard input.
 
 The server has to know the client `cli` (server releases after 0.1.1). Copying needs `wl-clipboard` or `xclip`.
 
+## Export and import
+
+    ownpass export                             # ownpass-export-DATE.json in this folder
+    ownpass export ~/backup.json
+    ownpass import lastpass_export.csv         # shows what it will add, then asks
+    ownpass import proton.zip --yes            # for scripts
+
+`export` asks for the master password again and writes the same file as the web app. It holds the vault's entries with
+every secret in plain text: keep it somewhere safe or delete it when you are done. It is made readable by you only, and
+an existing file is not overwritten. With `-` it goes to standard output, for example to encrypt it right away:
+`ownpass export - | age -p > vault.age`. When some records cannot be read, the file is still made, with a warning and
+exit status 1.
+
+`import` takes an export from OwnPass, LastPass (CSV) or Proton Pass (ZIP, JSON or CSV without a password). Items that
+are in the vault already are skipped, so running it again adds only what is still missing.
+
 ## SSH keys
 
 These work on the vault's items of the type "SSH key", and need OpenSSH (`ssh-add`, `ssh-keygen`).
@@ -39,11 +55,17 @@ These work on the vault's items of the type "SSH key", and need OpenSSH (`ssh-ad
     ownpass ssh add deploy                       # into the running ssh-agent for 60 minutes
     ownpass ssh add deploy --lifetime 0 -c       # no time limit, but the agent asks before every use
     ownpass ssh remove deploy
+    ownpass ssh import                           # offers every private key in ~/.ssh, one at a time
+    ownpass ssh import ~/.ssh/id_rsa --name laptop --host web01
 
 `add` passes the private key to your `ssh-agent` through a pipe; it is not written to disk. A passphrase stored with the
 key is used, and otherwise asked for. Once a key is in the `ssh-agent` it is that agent's: `ownpass lock` and `logout` do
 not remove it, the lifetime or `ssh remove` does. Some agents (such as the one of GNOME Keyring) may not honour a
 lifetime or `-c`.
+
+`import` saves the private key, its public key and, if you type it, its passphrase. The passphrase is checked first;
+leave it empty to keep it out of the vault. A key or a name that is in the vault already is skipped. The files are not
+changed or removed.
 
 `generate` behaves like `ssh-keygen`: `-t`, `-b`, `-C` and `-N` mean the same, it asks twice for a passphrase (empty for
 none) and shows the fingerprint and randomart. The key and its passphrase are saved in the vault instead of `~/.ssh`;

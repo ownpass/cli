@@ -3,7 +3,7 @@ import { hostname } from 'node:os';
 import { isSea } from 'node:sea';
 import { join } from 'node:path';
 import { ask, RemoteError, startAgent } from './agent/client.ts';
-import type { LoginStep, Request, Results } from './agent/protocol.ts';
+import { PROTOCOL, type LoginStep, type Request, type Results } from './agent/protocol.ts';
 import { CLEAR_SECONDS, copySecret } from './clipboard.ts';
 import { configDir, statePath } from './paths.ts';
 import { prompt } from './prompt.ts';
@@ -21,6 +21,14 @@ export async function request<R extends Request>(body: R): Promise<Results[R['op
     if (result === undefined) throw new RemoteError('signed_out', 'The vault is locked. Run: ownpass unlock');
 
     return result;
+}
+
+/** An agent left over from before an update does not know newer requests, and would seem to be locked. */
+export async function needCurrentAgent(): Promise<void> {
+    const running = await ask({ op: 'status' });
+    if (running && running.protocol < PROTOCOL) {
+        throw new Error('The background process is from an older version. Run: ownpass logout, then ownpass unlock');
+    }
 }
 
 export const warn = (warnings: string[]): void => {
