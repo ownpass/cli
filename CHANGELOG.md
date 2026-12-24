@@ -6,6 +6,8 @@ All notable changes to the OwnPass command line client are listed here. The form
 
 ## [Unreleased]
 
+## [0.5.0] - 2026-12-24
+
 ### Added
 
 - `export` writes the vault to a JSON file, the same as the web app makes.
@@ -43,7 +45,8 @@ All notable changes to the OwnPass command line client are listed here. The form
 - `self-update` installs the newest release.
 - A standalone executable for Linux that does not need Node.
 
-[Unreleased]: https://github.com/ownpass/cli/compare/v0.4.0...HEAD
+[Unreleased]: https://github.com/ownpass/cli/compare/v0.5.0...HEAD
+[0.5.0]: https://github.com/ownpass/cli/compare/v0.4.0...v0.5.0
 [0.4.0]: https://github.com/ownpass/cli/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/ownpass/cli/compare/v0.2.0...v0.3.0
 [0.2.0]: https://github.com/ownpass/cli/releases/tag/v0.2.0
